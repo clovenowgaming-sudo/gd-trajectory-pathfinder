@@ -15,16 +15,17 @@ struct Settings {
     bool recordMacro = false;   // record inputs + deaths while playing
     double speedMul = 1.0;      // level speed multiplier used by the preview
     uint32_t interval = 4;      // redraw every N frames (low-end friendly)
-    double budgetMs = 0.4;     // max CPU time per frame for pathfinding
+    double budgetMs = 0.4;      // max CPU time per frame for pathfinding
     double previewSeconds = 1.2;
 };
 
 struct Global {
     Settings settings;
     bool inPlayLayer = false;
-    bool recording = false;   // macro record on (only while in a level)
-    bool playing = false;     // macro playback active
-    bool playRequested = false;  // set by the panel, consumed on the next level init
+    bool recording = false;          // macro record on (only while in a level)
+    bool playing = false;            // macro playback active
+    bool playRequested = false;      // set by the panel, consumed on the next level init
+    bool continueRequested = false;  // "LANJUT": switch playback to recording at the current tick
     uint32_t levelId = 0;
     std::string levelName;
     tj::MacroRecorder recorder;

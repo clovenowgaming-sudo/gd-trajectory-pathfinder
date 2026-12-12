@@ -2,13 +2,13 @@
 	"geode": "6.1.0",
 	"gd": {
 		"win": "2.2091",
-		"android64": "2.2091"
+		"android": "2.2091"
 	},
 	"version": "v1.0.0",
 	"id": "vinz.trajectory",
 	"name": "Trajectory & Pathfinder",
 	"developer": "vinz",
-	"description": "Trajectory preview, cube pathfinder, dan macro record/playback (GDR2) dengan penanda death. Dibuat ringan untuk HP low-end.",
+	"description": "Trajectory preview, cube pathfinder, dan macro record/playback (GDR2) dengan penanda death, plus lanjut rekam dari titik playback. Dibuat ringan untuk HP low-end.",
 	"tags": [
 		"utility",
 		"gameplay"

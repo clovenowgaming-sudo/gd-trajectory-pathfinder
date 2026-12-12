@@ -73,6 +73,15 @@ tj::CubeState stateFromPlayer(PlayerObject* p) {
     return s;
 }
 
+tj::PlayerSnapshot snapshotOf(PlayerObject* p) {
+    tj::PlayerSnapshot snap;
+    snap.x = p->m_position.x;
+    snap.y = p->m_position.y;
+    snap.rotation = p->getRotation();
+    snap.yVelocity = p->m_yVelocity;
+    return snap;
+}
+
 void drawPolyline(CCDrawNode* node, const std::vector<tj::Vec2>& pts, ccColor4F color) {
     for (size_t i = 1; i < pts.size(); ++i) {
         node->drawSegment(ccp(static_cast<float>(pts[i - 1].x), static_cast<float>(pts[i - 1].y)),
@@ -124,6 +133,12 @@ class $modify(TjPauseLayer, PauseLayer) {
         open->setPositionY(-22.f);
         menu->addChild(open);
 
+        auto contLabel = CCLabelBMFont::create("LANJUT", "bigFont.fnt");
+        contLabel->setScale(0.45f);
+        auto cont = CCMenuItemSpriteExtra::create(contLabel, this, menu_selector(TjPauseLayer::onTjContinue));
+        cont->setPositionY(-44.f);
+        menu->addChild(cont);
+
         addChild(menu, 100);
     }
 
@@ -135,6 +150,16 @@ class $modify(TjPauseLayer, PauseLayer) {
             m_fields->toggleLabel->setString(g.settings.enabled ? "TJ ON" : "TJ OFF");
             m_fields->toggleLabel->setColor(g.settings.enabled ? ccc3(120, 255, 140) : ccc3(170, 170, 170));
         }
+    }
+
+    void onTjContinue(CCObject*) {
+        auto& g = tjmod::global();
+        if (!g.playing) {
+            Notification::create("Putar macro dulu, lalu pilih LANJUT", NotificationIcon::Warning)->show();
+            return;
+        }
+        g.continueRequested = true;
+        Notification::create("Lanjut rekam aktif: resume game untuk mulai merekam dari titik ini", NotificationIcon::Info)->show();
     }
 
     void onTjMenu(CCObject*) {
@@ -298,22 +323,48 @@ class $modify(TjPlayLayer, PlayLayer) {
 
 class $modify(TjBaseGameLayer, GJBaseGameLayer) {
     void handleButton(bool down, int button, bool isPlayer1) {
-        GJBaseGameLayer::handleButton(down, button, isPlayer1);
         auto& g = tjmod::global();
+        // Snapshot BEFORE the base handler runs, so playback restores the state the input was made in.
         if (g.inPlayLayer && g.recording && !g.playing) {
-            g.recorder.onInput(static_cast<uint64_t>(m_gameState.m_currentProgress),
-                               static_cast<uint8_t>(button), !isPlayer1, down);
+            PlayerObject* p = isPlayer1 ? m_player1 : m_player2;
+            if (p) {
+                g.recorder.onInput(static_cast<uint64_t>(m_gameState.m_currentProgress),
+                                   static_cast<uint8_t>(button), !isPlayer1, down, snapshotOf(p));
+            }
         }
+        GJBaseGameLayer::handleButton(down, button, isPlayer1);
     }
 
     void processCommands(float dt, bool isHalfTick, bool isLastTick) {
         auto& g = tjmod::global();
-        if (g.inPlayLayer && g.playing) {
+        if (g.inPlayLayer) {
             const auto tick = static_cast<uint64_t>(m_gameState.m_currentProgress);
-            // Calls the base handler directly, so playback is never recorded again.
-            g.player.drain(tick, [this](const gdr::Input<>& in) {
-                GJBaseGameLayer::handleButton(in.down, in.button, !in.player2);
-            });
+
+            if (g.playing) {
+                // Restore the recorded player state, then press. The base handler is called directly,
+                // so playback is never recorded again.
+                g.player.drain(tick, [this](const tj::MacroInput& in) {
+                    PlayerObject* p = in.player2 ? m_player2 : m_player1;
+                    if (p) {
+                        p->m_position.x = in.xPosition;
+                        p->m_position.y = in.yPosition;
+                        p->setRotation(in.rotation);
+                        p->m_yVelocity = in.yVelocity;
+                    }
+                    GJBaseGameLayer::handleButton(in.down, in.button, !in.player2);
+                });
+            }
+
+            if (g.continueRequested) {
+                g.continueRequested = false;
+                if (g.playing) {
+                    // Keep inputs up to this tick, drop the rest, and record from here.
+                    g.recorder.continueFrom(g.player.replay(), tick);
+                    g.playing = false;
+                    g.recording = true;
+                    Notification::create("Rekam dilanjutkan dari titik ini", NotificationIcon::Success)->show();
+                }
+            }
         }
         GJBaseGameLayer::processCommands(dt, isHalfTick, isLastTick);
     }

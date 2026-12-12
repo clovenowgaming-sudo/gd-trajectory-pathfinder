@@ -196,13 +196,13 @@ static void test_macro_roundtrip_with_deaths() {
 
     // Player must dispatch each input once, in order, and resume after a reset.
     std::vector<uint64_t> seen;
-    player.drain(20, [&](const gdr::Input<>& i) { seen.push_back(i.frame); });
-    player.drain(40, [&](const gdr::Input<>& i) { seen.push_back(i.frame); });
+    player.drain(20, [&](const tj::MacroInput& i) { seen.push_back(i.frame); });
+    player.drain(40, [&](const tj::MacroInput& i) { seen.push_back(i.frame); });
     CHECK(seen.size() == 2);
     CHECK(seen[0] == 15 && seen[1] == 35);
     player.resetTo(0);
     seen.clear();
-    player.drain(100, [&](const gdr::Input<>& i) { seen.push_back(i.frame); });
+    player.drain(100, [&](const tj::MacroInput& i) { seen.push_back(i.frame); });
     CHECK(seen.size() == 2);
     fs::remove_all(dir);
 }
@@ -263,6 +263,77 @@ static void test_trace_perf_on_low_end_budget() {
     CHECK(msPerTrace < 0.5);  // generous ceiling, the real budget is checked on device
 }
 
+static void test_macro_physics_snapshot_roundtrip() {
+    namespace fs = std::filesystem;
+    fs::path dir = fs::temp_directory_path() / "tj_smoke";
+    fs::create_directories(dir);
+    fs::path file = dir / "phys.gdr2";
+
+    MacroRecorder rec;
+    rec.begin(22091, 9, "Physics");
+    rec.onInput(100, 1, false, true, PlayerSnapshot{123.5f, 67.25f, 45.0f, 670.8});
+    rec.onInput(130, 1, true, true, PlayerSnapshot{10.0f, 20.0f, 90.0f, -12.5});  // player 2
+    CHECK(rec.save(file));
+
+    MacroPlayer player;
+    CHECK(player.load(file).empty());
+    CHECK(player.replay().inputs.size() == 2);
+    const auto& a = player.replay().inputs[0];
+    CHECK(a.frame == 100 && !a.player2 && a.down);
+    CHECK(std::fabs(a.xPosition - 123.5f) < 1e-4f);
+    CHECK(std::fabs(a.yPosition - 67.25f) < 1e-4f);
+    CHECK(std::fabs(a.rotation - 45.0f) < 1e-4f);
+    CHECK(std::fabs(a.yVelocity - 670.8) < 1e-6);
+    const auto& b = player.replay().inputs[1];
+    CHECK(b.frame == 130 && b.player2);
+    CHECK(std::fabs(b.yVelocity + 12.5) < 1e-6);
+    fs::remove_all(dir);
+}
+
+static void test_continue_recording_from_playback_tick() {
+    // Saved macro: inputs at 10, 30, 50, 70 and deaths at 40 and 60.
+    MacroRecorder base;
+    base.begin(22091, 3, "Continue");
+    base.onInput(10, 1, false, true);
+    base.onInput(30, 1, false, false);
+    base.onInput(50, 1, false, true);
+    base.onInput(70, 1, false, false);
+    base.onDeath(40);
+    base.onDeath(60);
+    namespace fs = std::filesystem;
+    fs::path dir = fs::temp_directory_path() / "tj_smoke";
+    fs::create_directories(dir);
+    fs::path file = dir / "continue.gdr2";
+    CHECK(base.save(file));
+
+    MacroPlayer player;
+    CHECK(player.load(file).empty());
+
+    // Playback is at tick 50 and the user chooses "LANJUT". Keep inputs <= 50, deaths < 50.
+    MacroRecorder rec;
+    rec.continueFrom(player.replay(), 50);
+    CHECK(rec.active());
+    CHECK(rec.replay().inputs.size() == 3);   // 10, 30, 50 kept; 70 dropped
+    CHECK(rec.replay().inputs.back().frame == 50);
+    CHECK(rec.replay().deaths.size() == 1);   // death at 40 kept; death at 60 dropped
+
+    // New recording after the switch point.
+    rec.onInput(55, 1, false, true);
+    rec.onInput(80, 1, false, false);
+    rec.onDeath(90);
+    CHECK(rec.replay().inputs.size() == 5);
+    CHECK(rec.replay().deaths.size() == 2);
+
+    // Save and reload: frames must stay sorted and the file must load back.
+    fs::path out = dir / "continued.gdr2";
+    CHECK(rec.save(out));
+    MacroPlayer again;
+    CHECK(again.load(out).empty());
+    CHECK(again.replay().inputs.size() == 5);
+    CHECK(again.replay().inputs[3].frame == 55);
+    fs::remove_all(dir);
+}
+
 int main() {
     test_jump_apex_and_landing();
     test_spike_kills();
@@ -273,6 +344,8 @@ int main() {
     test_adaptive_budget();
     test_macro_roundtrip_with_deaths();
     test_macro_rejects_truncated_file();
+    test_macro_physics_snapshot_roundtrip();
+    test_continue_recording_from_playback_tick();
     test_trace_perf_on_low_end_budget();
 
     std::printf("passed=%d failed=%d\n", g_passed, g_failed);
