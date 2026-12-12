@@ -44,7 +44,7 @@ CCMenuItemSpriteExtra* makeButton(const char* text, CCObject* target, SEL_MenuHa
 
 TjPanel* TjPanel::create() {
     auto* ret = new TjPanel();
-    if (ret && ret->initAnchored(360.f, 230.f)) {
+    if (ret && ret->init(360.f, 230.f)) {
         ret->autorelease();
         return ret;
     }
@@ -52,9 +52,11 @@ TjPanel* TjPanel::create() {
     return nullptr;
 }
 
-bool TjPanel::setup() {
+bool TjPanel::init(float width, float height) {
+    if (!Popup::init(width, height)) return false;
+
     setTitle("Trajectory & Pathfinder");
-    const auto size = m_mainLayer->getContentSize();
+    const auto size = m_size;
 
     // Tab bar
     auto* tabs = CCMenu::create();

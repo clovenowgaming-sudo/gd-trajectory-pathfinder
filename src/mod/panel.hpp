@@ -4,16 +4,18 @@
 #include <Geode/ui/Popup.hpp>
 
 // Tabbed popup: Trajectory | Pathfinder | Macro. Opened from the pause menu.
-class TjPanel : public geode::Popup<> {
+// Geode 6.1: geode::Popup is a non-template FLAlertLayer. Its init(width, height) is protected,
+// and m_mainLayer / m_size come from the base class.
+class TjPanel : public geode::Popup {
 protected:
-    bool setup() override;
+    bool init(float width, float height);
 
-    void onTab(CCObject* sender);
-    void onOption(CCObject* sender);
+    void onTab(cocos2d::CCObject* sender);
+    void onOption(cocos2d::CCObject* sender);
     void refresh();
 
-    CCNode* m_pages[3] = {nullptr, nullptr, nullptr};
-    CCLabelBMFont* m_labels[7] = {};
+    cocos2d::CCNode* m_pages[3] = {nullptr, nullptr, nullptr};
+    cocos2d::CCLabelBMFont* m_labels[7] = {};
 
 public:
     static TjPanel* create();

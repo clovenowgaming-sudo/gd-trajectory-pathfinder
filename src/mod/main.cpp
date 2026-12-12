@@ -93,10 +93,15 @@ void drawDot(CCDrawNode* node, const tj::Vec2& p, ccColor4F color) {
     node->drawDot(ccp(static_cast<float>(p.x), static_cast<float>(p.y)), 3.0f, color);
 }
 
+std::filesystem::path macroFilePath(uint32_t levelId) {
+    // Geode 6 returns asp::fs::Path, so go through a string.
+    return std::filesystem::path((Mod::get()->getSaveDir() / tjmod::macroFileName(levelId)).string());
+}
+
 void saveCurrentMacro(uint32_t levelId) {
     auto& g = tjmod::global();
     if (!g.recording || !g.recorder.active()) return;
-    const auto path = Mod::get()->getSaveDir() / tjmod::macroFileName(levelId);
+    const auto path = macroFilePath(levelId);
     if (!g.recorder.save(path)) {
         Notification::create("Gagal menyimpan macro", NotificationIcon::Error)->show();
     }
@@ -185,8 +190,8 @@ class $modify(TjPlayLayer, PlayLayer) {
         std::vector<uint32_t> pathClicks;
     };
 
-    bool init(GJGameLevel* level, bool useReplay, bool dontCreateObjects) {
-        if (!PlayLayer::init(level, useReplay, dontCreateObjects)) return false;
+    bool init(GJGameLevel* level, bool dontCreateObjects) {
+        if (!PlayLayer::init(level, dontCreateObjects)) return false;
 
         auto& g = tjmod::global();
         g.inPlayLayer = true;
@@ -195,7 +200,7 @@ class $modify(TjPlayLayer, PlayLayer) {
 
         if (g.playRequested) {
             g.playRequested = false;
-            const auto path = Mod::get()->getSaveDir() / tjmod::macroFileName(g.levelId);
+            const auto path = macroFilePath(g.levelId);
             const auto err = g.player.load(path);
             if (err.empty()) {
                 g.playing = true;
